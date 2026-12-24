@@ -1,7 +1,8 @@
 // dropet web host: the pet itself (simulation + 120x80 pixel renderer) is the Rust-compiled
 // WebAssembly module `dropet_web.wasm`. This file only bridges the browser: canvas pixels,
-// pointer/keyboard/buttons, localStorage save text, the demo/live toggle, and tiny Web Audio
-// blips synthesised from the runtime's sound-effect event bits (no audio assets).
+// pointer/keyboard/buttons, localStorage save text, the demo/live toggle, tiny Web Audio
+// blips synthesised from the runtime's sound-effect event bits (no audio assets), and PWA
+// plumbing (install affordance + service-worker registration/auto-update).
 (() => {
   'use strict';
 
@@ -27,6 +28,8 @@
   const saveLabel = $('save-label');
   const hint = $('hint');
   const dot = $('dot');
+  const installBtn = $('btn-install');
+  const installNote = $('install-note');
   const buttons = {
     feed: $('btn-feed'),
     play: $('btn-play'),
@@ -54,6 +57,8 @@
   let storageOK = true;
   let soundOn = true;
   let audioCtx = null, masterGain = null;
+  let installPrompt = null;
+  let reloadingForSw = false;
 
   function fail(message) {
     errBox.hidden = false;
@@ -64,6 +69,101 @@
   function localHour() { return BigInt(new Date().getHours()); }
 
   function setSaveLabel(text) { saveLabel.textContent = text; }
+
+  // ---- PWA: install affordance, service worker registration and auto-update ---------------
+  // Decisions for dropet-rs: same origin storage as the Blood dropet page is intentional;
+  // no update prompt UI (a new worker takes over and an already-controlled page reloads once
+  // after flushing the save); no export/import migration (iOS Home Screen apps have separate
+  // storage; a fresh pet there is expected).
+  function isStandalone() {
+    try {
+      if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    } catch (_) {}
+    return window.navigator.standalone === true;
+  }
+
+  function isAppleMobile() {
+    const ua = navigator.userAgent || '';
+    return /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  }
+
+  function refreshInstallUi() {
+    const standalone = isStandalone();
+    document.documentElement.classList.toggle('standalone', standalone);
+    if (!installBtn) return;
+    if (standalone) {
+      installBtn.hidden = true;
+      if (installNote) installNote.hidden = true;
+      return;
+    }
+    const iosHint = isAppleMobile() && !installPrompt;
+    installBtn.hidden = !(installPrompt || iosHint);
+    installBtn.textContent = installPrompt ? 'Install app' : 'Add to Home Screen';
+  }
+
+  function wireInstallUi() {
+    window.addEventListener('beforeinstallprompt', (ev) => {
+      ev.preventDefault();
+      installPrompt = ev;
+      refreshInstallUi();
+    });
+    window.addEventListener('appinstalled', () => {
+      installPrompt = null;
+      if (installNote) installNote.hidden = true;
+      refreshInstallUi();
+    });
+    if (installBtn) {
+      installBtn.addEventListener('click', async () => {
+        if (installPrompt) {
+          const ev = installPrompt;
+          installPrompt = null;
+          refreshInstallUi();
+          try {
+            ev.prompt();
+            await ev.userChoice;
+          } catch (_) {}
+          refreshInstallUi();
+        } else if (isAppleMobile() && installNote) {
+          installNote.hidden = !installNote.hidden;
+        }
+      });
+    }
+    try {
+      const mq = window.matchMedia && window.matchMedia('(display-mode: standalone)');
+      if (mq) {
+        if (mq.addEventListener) mq.addEventListener('change', refreshInstallUi);
+        else if (mq.addListener) mq.addListener(refreshInstallUi);
+      }
+    } catch (_) {}
+    refreshInstallUi();
+  }
+
+  async function registerServiceWorker() {
+    if (!('serviceWorker' in navigator)) return;
+    if (location.protocol !== 'http:' && location.protocol !== 'https:') return;
+    let controlled = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      // First claim on a fresh install needs no reload; a replacement of the controlling
+      // worker means the shell updated. Flush the live pet, then reload onto the new shell.
+      if (!controlled) {
+        controlled = true;
+        return;
+      }
+      if (reloadingForSw) return;
+      reloadingForSw = true;
+      try { saveNow(); } catch (_) {}
+      location.reload();
+    });
+    try {
+      const reg = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
+      const check = () => { reg.update().catch(() => {}); };
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+      window.addEventListener('online', check);
+      setInterval(check, 60 * 60 * 1000);
+    } catch (err) {
+      console.warn('dropet: service worker registration failed', err);
+    }
+  }
 
   function saveNow() {
     if (!e || handle === 0n || mode !== 'live') return;
@@ -407,8 +507,13 @@
     wireInput();
     refreshModeUi();
     requestAnimationFrame(loop);
+    registerServiceWorker();
+    if (isStandalone() && navigator.storage && navigator.storage.persist) {
+      navigator.storage.persist().catch(() => {});
+    }
   }
 
+  wireInstallUi();
   boot().catch((err) => {
     console.error(err);
     const local = location.protocol === 'file:';

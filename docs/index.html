@@ -2,7 +2,14 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0710">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="dropet">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>dropet — a tiny blood-drop pet in pure Rust</title>
 <meta name="description" content="dropet: a 120×80 pixel-art blood-drop desktop pet compiled from pure Rust to WebAssembly. Eleven blood types, sound blips, feed it, poke it, play with it, watch it grow.">
 <meta property="og:title" content="dropet — a tiny blood-drop pet">
@@ -25,7 +32,9 @@
     --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   html, body { margin: 0; }
+  html { background: var(--ink); }
   body {
     min-height: 100svh;
     font: 15px/1.55 var(--sans);
@@ -37,7 +46,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    padding: 28px 16px 36px;
+    overscroll-behavior-y: contain;
+    padding: calc(28px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(36px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
   }
   main { width: min(100%, 760px); }
   header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
@@ -113,6 +123,10 @@
     font: 12px/1.5 var(--mono); color: var(--dim); margin: 6px 2px 0;
   }
   .status b { color: var(--text); font-weight: 600; }
+  .install-note {
+    margin: 4px 2px 0; font: 12px/1.5 var(--mono); color: var(--dim);
+  }
+  .install-note b { color: var(--text); }
   .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); margin-right: 6px; box-shadow: 0 0 8px var(--teal); vertical-align: 1px; }
   .hay {
     margin: 18px 0 0; padding: 14px 16px;
@@ -133,7 +147,7 @@
   }
   #error[hidden] { display: none; }
   @media (max-width: 520px) {
-    body { padding: 18px 10px 26px; }
+    body { padding: calc(18px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) calc(26px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px)); }
     h1 { font-size: 22px; }
     button { padding: 9px 10px; font-size: 12px; }
     button kbd { display: none; }
@@ -168,7 +182,10 @@
     <button class="ghost" id="btn-sound" type="button" aria-pressed="true" title="Toggle sound effects (M)">Sound: on</button>
     <button class="ghost" id="btn-demo" type="button" title="Watch the 48 s scripted showcase">Watch demo</button>
     <button class="ghost" id="btn-new" type="button" title="Start a fresh egg">New egg</button>
+    <button class="ghost" id="btn-install" type="button" hidden title="Install dropet as a standalone app">Install app</button>
   </div>
+
+  <p class="install-note" id="install-note" hidden>On iPhone or iPad: tap <b>Share</b>, then <b>Add to Home Screen</b>.</p>
 
   <div class="status">
     <span><span class="dot" id="dot"></span><b id="mode-label">Live pet</b> · <span id="save-label">saved in this browser</span></span>
@@ -199,6 +216,6 @@
     <a class="repo" href="https://github.com/raythurman2386/dropet-rs">source &amp; docs</a> · the same code runs in your terminal and as an always-on-top desktop widget
   </footer>
 </main>
-<script src="app.js?v=1"></script>
+<script src="app.js?v=2"></script>
 </body>
 </html>

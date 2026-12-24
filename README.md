@@ -7,15 +7,19 @@ an idiomatic Cargo workspace with zero Blood source in the product.
 
 ### ▶ [Play the pure-Rust WASM build in your browser →](https://raythurman2386.github.io/dropet-rs/)
 
+Installable PWA: Chrome/Edge show **Install app**; on iPhone/iPad use Share → **Add to Home
+Screen**. After first load the app shell works offline.
+
 [Repo](https://github.com/raythurman2386/dropet-rs) · [Architecture](docs/ARCHITECTURE.md) ·
-[Porting notes & parity](docs/PORTING.md) · [Benchmarks](docs/BENCHMARKS.md) ·
-[Notices](NOTICE.md) · [MIT License](LICENSE)
+[PWA notes](docs/PWA.md) · [Porting notes & parity](docs/PORTING.md) ·
+[Benchmarks](docs/BENCHMARKS.md) · [Notices](NOTICE.md) · [MIT License](LICENSE)
 
 - **Terminal pet** (`dropet`): truecolor half-block fallback or Kitty graphics, raw-mode
   TUI, save files, `--status`/`--shot`/`--doctor`, optional terminal bell blips.
-- **Browser pet** (`dropet-web` + `web/`): the same core and renderer compiled to a
-  zero-import `wasm32-unknown-unknown` module; tiny JS host for pixels, input, `localStorage`
-  and Web Audio blips.
+- **Browser pet / installable PWA** (`dropet-web` + `web/`): the same core and renderer
+  compiled to a zero-import `wasm32-unknown-unknown` module; tiny JS host for pixels, input,
+  `localStorage`, Web Audio blips, install prompt and offline service-worker shell
+  (manifest, maskable icons, screenshots).
 - **Native desktop widget** (`dropet-window`): always-on-top software-rendered window
   (winit + softbuffer) with pointer-following eyes and `--borderless` mode.
 
@@ -46,12 +50,15 @@ dropet-rs/
 │   │   ├── app.rs                 save file, offline catch-up, status/shot/doctor/entry
 │   │   ├── terminal.rs            raw mode, Kitty probe, layout, keys, render loop
 │   │   └── sound.rs               terminal BEL blip policy
-│   ├── dropet-web/                cdylib `wasm32-unknown-unknown` + static web host
+│   ├── dropet-web/                cdylib `wasm32-unknown-unknown` + static PWA host
 │   │   ├── src/lib.rs             C ABI export surface + allocator exports
-│   │   └── web/                   index.html, app.js (canvas/input/Web Audio glue)
+│   │   └── web/                   index.html, app.js, manifest.webmanifest,
+│   │                              sw.template.js, icons/, screenshots/
 │   └── dropet-window/             binary `dropet-window` (winit + softbuffer)
-├── docs/                          GitHub Pages site + architecture/porting/benchmark notes
-├── tools/                         check.sh, build-web.sh, run-window.sh
+├── docs/                          GitHub Pages site (incl. generated sw.js + PWA assets)
+│                                  + architecture/PWA/porting/benchmark notes
+├── tools/                         check.sh, build-web.sh, run-window.sh, check-pwa.mjs,
+│                                  make-icons.sh
 │   └── benchmarks/                reproducible Blood-vs-Rust benchmark scripts
 ├── .github/workflows/ci.yml       fmt, clippy, tests and web build on GitHub Actions
 └── crates/dropet-render/tests/golden/   60 reference PNG frames for pixel parity
@@ -95,9 +102,11 @@ cargo build --release --workspace
 ./tools/run-window.sh --demo --blood Vel
 ./tools/run-window.sh --borderless
 
-# Pure-Rust WebAssembly + static host (staged to docs/)
+# Pure-Rust WebAssembly + installable offline PWA host (staged to docs/)
 ./tools/build-web.sh
+node tools/check-pwa.mjs                  # static manifest/icons/SW integrity check
 python3 -m http.server 8080 -d docs       # open http://127.0.0.1:8080/
+# For GitHub-Pages-style subpath testing, serve a parent dir containing dropet-rs/ (copy of docs)
 ```
 
 `--help` prints all flags. The CLI/save/sound/blood/demo flags match the Blood version:
@@ -133,6 +142,33 @@ format (including `blood=0..10`) as the Blood build.
   window with pointer gaze, clicks, keyboard, titlebar/borderless, always-on-top.
 - **Demo:** same 48 s timeline and scripted sound windows; `--blood` affects palette, hatch
   toast and rare chime.
+
+## Installable PWA & offline support
+
+The browser build is a full installable PWA (details: [docs/PWA.md](docs/PWA.md)):
+
+- **Manifest** (`manifest.webmanifest`): relative `id`/`start_url`/`scope` `./` (works under
+  `/dropet-rs/`), `display: standalone`, ink theme/background, `launch_handler:
+  focus-existing`, 192/512 `any` PNG icons, 512 `maskable`, Apple touch icon, and desktop
+  (`wide`) + phone (`narrow`) screenshots for Chrome's richer install UI.
+- **Install UI:** captures `beforeinstallprompt` into an **Install app** button; on iPhone/iPad
+  shows **Add to Home Screen** with a Share → Add to Home Screen hint; hides itself in
+  standalone mode. Safe-area padding and viewport-fit cover handle notches/status bars.
+- **Offline service worker:** generated `docs/sw.js` precaches the complete app shell
+  (`index.html`, `app.js?v=2`, 126 KB wasm, manifest, icons) into a hash-versioned
+  `dropet-rs-shell-<buildhash>` cache. Cache-first for the shell, cached index for app
+  navigations, network untouched for non-shell requests. Cache cleanup only touches the
+  `dropet-rs-shell-` prefix because `raythurman2386.github.io` hosts other project sites.
+- **Updates without UX:** a new worker installs atomically, calls `skipWaiting()` and
+  `clients.claim()`; an already-controlled page flushes its pet save and reloads once onto the
+  new shell. `updateViaCache: 'none'` + visibility/online/hourly checks work around GitHub
+  Pages' `max-age=600`. First install does not reload.
+- **Decisions:** shared pet save across `/dropet/` and `/dropet-rs/` (same origin,
+  `dropet.save.v1` / `dropet.sound.v1`) is intentional; no export/import migration (iOS Home
+  Screen apps have separate storage and start fresh); no background simulation (Rust wasm
+  offline catch-up handles elapsed time); no push notifications.
+- **Offline use:** load once online, then reload/launch offline — shell and wasm come from
+  cache, the save stays in `localStorage`, and the pet catches up from the clock.
 
 ### Intentional differences / fixes in the Rust port
 
@@ -176,7 +212,7 @@ scripts in [`tools/benchmarks/`](tools/benchmarks/).
 cargo fmt --all --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace          # 49 tests
-./tools/check.sh                # fmt + clippy + tests + release builds + CLI/window/web smoke
+./tools/check.sh                # fmt + clippy + tests + release builds + CLI/window/web/PWA static checks
 ```
 
 GitHub Actions runs the same fmt/clippy/test/release-build/web-build checks on pushes to
@@ -194,6 +230,14 @@ GitHub Actions runs the same fmt/clippy/test/release-build/web-build checks on p
   against both the local `docs/` build and the live GitHub Pages site: no console errors,
   3 canvas clicks hatch + save a valid blood type, Web Audio oscillators created, mute/unmute
   + `M` key persist preference, demo hatch chime fires, live save survives demo toggle.
+- **PWA:** `node tools/check-pwa.mjs` validates the manifest, icon/screenshot dimensions and
+  rules, HTML links and the generated SW shell. Headless Chrome on a local `/dropet-rs/`
+  subpath confirmed `Page.getInstallabilityErrors` is empty, `beforeinstallprompt` reveals
+  Install app, the SW scope is `/dropet-rs/` with the 9-URL versioned cache, offline reload
+  renders the saved pet from cache with no errors, and an update triggers one automatic
+  reload while replacing only `dropet-rs-shell-*` caches (unrelated cache preserved).
+  Live Pages installability/SW/offline checks are repeated after deploy; see
+  [docs/PWA.md](docs/PWA.md).
 - **Window:** verified on both X11 (XWayland) and Wayland under this workstation's desktop;
   `DROPET_WINDOW_TEST_FRAMES=N` is a test hook that exits gracefully after N presented
   frames (`closed after N frames`), used by smoke checks.

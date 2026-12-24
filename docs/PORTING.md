@@ -58,6 +58,10 @@ A separate ad-hoc check against the Blood binary matched 7/7 `--shot --scale 2` 
 - **Performance:** `docs/BENCHMARKS.md` records the head-to-head benchmarks against the Blood
   build (WASM size/throughput, CLI latency, terminal PTY CPU/RSS/bytes, window CPU/RSS) and
   the reproduction scripts live in `tools/benchmarks/`.
+- **PWA:** `docs/PWA.md` documents the manifest, icons/screenshots, generated service worker
+  and auto-update policy. `node tools/check-pwa.mjs` runs the static integrity checks; headless
+  Chrome verified installability errors empty, SW scope/caches, offline reload and automatic
+  update reload on a local `/dropet-rs/` subpath.
 
 ### Host verification
 

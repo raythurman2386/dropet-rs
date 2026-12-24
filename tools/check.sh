@@ -37,6 +37,7 @@ if command -v node >/dev/null 2>&1; then
       if (!names.includes(n)) throw new Error('missing export ' + n);
     console.log('wasm smoke ok:', bytes.length, 'bytes, 0 imports,', names.length, 'exports');
   "
+  node tools/check-pwa.mjs
 fi
 
 if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v timeout >/dev/null 2>&1; then
