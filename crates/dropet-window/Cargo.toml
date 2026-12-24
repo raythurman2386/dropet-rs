@@ -1,0 +1,17 @@
+[package]
+name = "dropet-window"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Native always-on-top software-rendered desktop widget for dropet (pure Rust)"
+
+[[bin]]
+name = "dropet-window"
+path = "src/main.rs"
+
+[dependencies]
+dropet-core = { workspace = true }
+dropet-render = { workspace = true }
+dropet-cli = { path = "../dropet-cli" }
+winit = { workspace = true }
+softbuffer = { workspace = true }

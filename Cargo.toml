@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/dropet-core",
+    "crates/dropet-render",
+    "crates/dropet-cli",
+    "crates/dropet-web",
+    "crates/dropet-window",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+dropet-core = { path = "crates/dropet-core" }
+dropet-render = { path = "crates/dropet-render" }
+png = "0.17"
+libc = "0.2"
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+winit = "0.30"
+softbuffer = "0.4"
+
+[profile.release]
+opt-level = "s"
+lto = true
+panic = "abort"
+codegen-units = 1
+strip = true

@@ -1,0 +1,13 @@
+[package]
+name = "dropet-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Pure-Rust deterministic simulation, blood types, runtime and demo timeline for dropet"
+
+[lib]
+name = "dropet_core"
+path = "src/lib.rs"
+
+[dependencies]
+# Intentionally none: the simulation is pure std Rust.

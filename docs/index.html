@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>dropet — a tiny blood-drop pet in pure Rust</title>
+<meta name="description" content="dropet: a 120×80 pixel-art blood-drop desktop pet compiled from pure Rust to WebAssembly. Eleven blood types, sound blips, feed it, poke it, play with it, watch it grow.">
+<meta property="og:title" content="dropet — a tiny blood-drop pet">
+<meta property="og:description" content="A 120×80 pixel-art blood-drop pet that grows as you poke it, feed it and play with it. Pure Rust, compiled to WebAssembly.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230e0e0e'/%3E%3Cpath d='M30 12a2 2 0 0 1 4 0l11 20a15 15 0 1 1-26 0z' fill='%23dc1f3a'/%3E%3Cpath d='M25 36l2 5M33 34l2 5' stroke='%23fff' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: dark;
+    --ink: #0b0710;
+    --panel: #120a16;
+    --line: #2c1324;
+    --line-hi: #4a1c34;
+    --text: #eedbe7;
+    --dim: #9a8296;
+    --blood: #dc1f3a;
+    --blood-hi: #ff7d92;
+    --teal: #2ad4c8;
+    --gold: #ffcf5a;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    min-height: 100svh;
+    font: 15px/1.55 var(--sans);
+    color: var(--text);
+    background:
+      radial-gradient(900px 460px at 50% -8%, #2a0e1d 0%, rgba(42, 14, 29, 0) 68%),
+      radial-gradient(700px 400px at 85% 110%, #141a2e 0%, rgba(20, 26, 46, 0) 70%),
+      var(--ink);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 28px 16px 36px;
+  }
+  main { width: min(100%, 760px); }
+  header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; }
+  .brand { display: flex; align-items: center; gap: 10px; }
+  .brand svg { width: 30px; height: 30px; display: block; filter: drop-shadow(0 0 10px rgba(220, 31, 58, .45)); }
+  h1 { margin: 0; font: 700 26px/1.1 var(--sans); letter-spacing: -.02em; }
+  h1 span { color: var(--blood-hi); }
+  .repo { color: var(--dim); text-decoration: none; font: 12px var(--mono); border-bottom: 1px dashed var(--line-hi); }
+  .repo:hover { color: var(--text); }
+  .tag { margin: 0 0 18px; color: var(--dim); font-size: 14px; max-width: 62ch; }
+  .tag b { color: var(--text); font-weight: 600; }
+
+  .stage {
+    position: relative;
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: 0 18px 50px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.04);
+  }
+  .screen {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 3 / 2;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: #0e0714;
+    border-radius: 6px;
+    cursor: pointer;
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .screen:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+  .badge {
+    position: absolute; top: -10px; left: 20px;
+    font: 11px/1 var(--mono); letter-spacing: .06em; text-transform: uppercase;
+    color: var(--ink); background: var(--teal); border-radius: 999px; padding: 4px 9px;
+    box-shadow: 0 2px 10px rgba(0,0,0,.4);
+    pointer-events: none;
+  }
+  .badge.demo { background: var(--gold); }
+  .badge[hidden] { display: none; }
+
+  .controls { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+  button {
+    font: 600 13px/1 var(--mono); letter-spacing: .03em;
+    color: var(--text); background: #1a0e20;
+    border: 1px solid #3a1c30; border-radius: 8px;
+    padding: 10px 13px; cursor: pointer;
+    display: inline-flex; align-items: center; gap: 8px;
+    transition: transform .06s ease, border-color .12s ease, background .12s ease, opacity .12s ease;
+  }
+  button kbd {
+    font: 10px/1 var(--mono); color: var(--dim); border: 1px solid var(--line-hi);
+    border-radius: 4px; padding: 3px 5px; background: rgba(0,0,0,.25);
+  }
+  button:hover:not(:disabled) { border-color: var(--line-hi); background: #211127; }
+  button:active:not(:disabled), button.hit { transform: translateY(1px); }
+  button.feed.hit { border-color: var(--blood-hi); background: #2a101a; }
+  button.play.hit, button.wash.hit { border-color: var(--teal); background: #102826; }
+  button.poke.hit { border-color: var(--gold); background: #2a2012; }
+  button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+  button:disabled { opacity: .38; cursor: not-allowed; }
+  button.ghost { background: transparent; color: var(--dim); border-style: dashed; }
+  button.ghost:hover:not(:disabled) { color: var(--text); }
+  button.ghost[aria-pressed="false"] { color: #7a6476; border-color: #3a2334; }
+  .spacer { flex: 1 1 auto; }
+  .status {
+    display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+    font: 12px/1.5 var(--mono); color: var(--dim); margin: 6px 2px 0;
+  }
+  .status b { color: var(--text); font-weight: 600; }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--teal); margin-right: 6px; box-shadow: 0 0 8px var(--teal); vertical-align: 1px; }
+  .hay {
+    margin: 18px 0 0; padding: 14px 16px;
+    border: 1px solid var(--line); border-radius: 12px; background: rgba(18, 10, 22, .72);
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px 18px;
+    font-size: 13px; color: var(--dim);
+  }
+  .hay strong { display: block; color: var(--text); font: 600 12px var(--mono); letter-spacing: .04em; margin-bottom: 3px; }
+  .hay kbd { font: 11px var(--mono); color: var(--text); border: 1px solid var(--line-hi); border-radius: 4px; padding: 1px 5px; background: rgba(0,0,0,.3); }
+  .hay a { color: var(--teal); text-decoration: none; }
+  .hay a:hover { text-decoration: underline; }
+  footer { margin-top: 22px; font: 12px/1.6 var(--mono); color: #6f5c6c; text-align: center; }
+  footer .blood { color: var(--blood-hi); }
+  #error {
+    margin: 12px 0 0; padding: 10px 12px; border-radius: 8px;
+    background: #2a1014; border: 1px solid #6e2230; color: #ffc6cd;
+    font: 12px/1.5 var(--mono); white-space: pre-wrap;
+  }
+  #error[hidden] { display: none; }
+  @media (max-width: 520px) {
+    body { padding: 18px 10px 26px; }
+    h1 { font-size: 22px; }
+    button { padding: 9px 10px; font-size: 12px; }
+    button kbd { display: none; }
+    .badge { left: 14px; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="brand">
+      <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M30 6a2 2 0 0 1 4 0l13 24a17 17 0 1 1-30 0z" fill="#dc1f3a"/><path d="M25 36l2 5M33 34l2 5" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="M17 52c8 6 22 6 30 0" stroke="#9a1228" stroke-width="2" fill="none" opacity=".7"/></svg>
+      <h1>drop<span>et</span></h1>
+    </div>
+    <span class="repo">local pure-Rust port</span>
+  </header>
+  <p class="tag">A tiny <b>blood-drop pet</b> that grows as you poke it, feed it and play with it. Every egg hatches as one of <b>eleven blood types</b> — eight ABO/Rh shades plus rare Bombay, Vel-negative and golden Rh-null — each with its own colour. Everything you see and hear — the 120×80 pixel art, faces, orbiting loops, the Tamagotchi-ish brain and the little blips — is <b>pure Rust compiled to WebAssembly</b>. Your pet lives in this browser's <code>localStorage</code>.</p>
+
+  <div class="stage">
+    <canvas id="screen" class="screen" width="120" height="80" tabindex="0" aria-label="dropet, a pixel-art blood-drop pet. Click the buttons below or inside the bottom bar to feed, play, poke or wash it."></canvas>
+    <span id="badge" class="badge" hidden>demo</span>
+  </div>
+
+  <div id="error" role="alert" hidden></div>
+
+  <div class="controls" role="group" aria-label="Pet actions">
+    <button class="feed" id="btn-feed" type="button" title="Feed a blood-cell morsel">Feed <kbd>F</kbd></button>
+    <button class="play" id="btn-play" type="button" title="Play the orb game">Play <kbd>P</kbd></button>
+    <button class="poke" id="btn-poke" type="button" title="Poke the drop">Poke <kbd>Space</kbd></button>
+    <button class="wash" id="btn-wash" type="button" title="Wash the ledge">Wash <kbd>C</kbd></button>
+    <span class="spacer"></span>
+    <button class="ghost" id="btn-sound" type="button" aria-pressed="true" title="Toggle sound effects (M)">Sound: on</button>
+    <button class="ghost" id="btn-demo" type="button" title="Watch the 48 s scripted showcase">Watch demo</button>
+    <button class="ghost" id="btn-new" type="button" title="Start a fresh egg">New egg</button>
+  </div>
+
+  <div class="status">
+    <span><span class="dot" id="dot"></span><b id="mode-label">Live pet</b> · <span id="save-label">saved in this browser</span></span>
+    <span id="hint">Hover to make its eyes follow you. M toggles the blips.</span>
+  </div>
+
+  <div class="hay">
+    <div>
+      <strong>HOW TO CARE</strong>
+      Feed when the red hearts drop (refused when full). Poke for bond — not too fast! Wash the little poop piles. Play the orb game: while the orb glows in the upper arc, hit the scene with <kbd>Space</kbd> / tap / Poke; 3 hits win a joy heart.
+    </div>
+    <div>
+      <strong>BLOOD TYPES</strong>
+      The type is rolled once when the egg hatches and saved with your pet. Common: <b>O+</b> 38.5%, <b>A+</b> 35%, <b>B+</b> 8.4%, <b>AB+</b> 3.4%, <b>O−</b> 5.2%, <b>A−</b> 3.1%, <b>B−</b> 0.9%, <b>AB−</b> 0.5%. Rare 5% total: <b>Bombay</b> (Oh, emerald), <b>Vel-negative</b> (Vel, magenta), <b>Rh-null</b> (Rh0, gold) — they get a RARE toast and fanfare.
+    </div>
+    <div>
+      <strong>HOW IT GROWS</strong>
+      Egg → Baby → Child → Teen → Adult. Every stage needs both real time and care earned in that stage; it keeps ageing while this tab is closed. Good care (0–1 mistakes) grows the crowned <b>Sanguine</b>; 2–4 makes a <b>Clot</b>; 5+ a <b>Curdle</b>.
+    </div>
+    <div>
+      <strong>GOOD TO KNOW</strong>
+      It sleeps 23:00–06:59 local time. A meter empty for 8 min is a care mistake; both empty for 12 h and it dries out (then any interaction starts a new egg). Full rules are in <code>README.md</code> and <code>docs/RESEARCH.md</code>.
+    </div>
+  </div>
+
+  <footer>
+    <span class="blood">pure Rust</span> → WebAssembly · 0 imports · 126 KB wasm · pixels drawn in Rust, not CSS<br>
+    local build · see README.md · the same code runs in your terminal and as an always-on-top desktop widget
+  </footer>
+</main>
+<script src="app.js?v=1"></script>
+</body>
+</html>
