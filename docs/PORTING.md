@@ -1,8 +1,10 @@
 # Porting notes: Blood `dropet` → pure-Rust `dropet-rs`
 
-Reference implementation: `/mnt/development/dropet` (Blood 0.0.19, branch `main`, commit
-`d45ff39`). The Rust port preserves deterministic behaviour and exact pixels, then applies
-the small cleanups listed at the bottom.
+Reference implementation: [raythurman2386/dropet](https://github.com/raythurman2386/dropet)
+(Blood 0.0.19, branch `main`, commit `d45ff39`; local checkout was `/mnt/development/dropet`).
+The Rust port preserves deterministic behaviour and exact pixels, then applies the small
+cleanups listed at the bottom. Performance results are in
+[docs/BENCHMARKS.md](BENCHMARKS.md).
 
 ## What was ported directly
 
@@ -53,6 +55,9 @@ A separate ad-hoc check against the Blood binary matched 7/7 `--shot --scale 2` 
   and chunked PNG frame, auto fallback when the probe goes unanswered, and interactive
   3-poke rare hatch with save persistence + BEL blips.
 - **Total: 49 tests** (`cargo test --workspace`), plus `cargo clippy -D warnings` clean.
+- **Performance:** `docs/BENCHMARKS.md` records the head-to-head benchmarks against the Blood
+  build (WASM size/throughput, CLI latency, terminal PTY CPU/RSS/bytes, window CPU/RSS) and
+  the reproduction scripts live in `tools/benchmarks/`.
 
 ### Host verification
 

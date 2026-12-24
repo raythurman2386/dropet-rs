@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Tests (incl. pure-Rust PTY integration tests)
+        run: cargo test --workspace
+      - name: Release builds
+        run: cargo build --release -p dropet-cli -p dropet-window
+      - name: Build web (wasm32-unknown-unknown, zero imports)
+        run: |
+          ./tools/build-web.sh
+          node -e "
+            const fs = require('fs');
+            const bytes = fs.readFileSync('docs/dropet_web.wasm');
+            const mod = new WebAssembly.Module(bytes);
+            const imports = WebAssembly.Module.imports(mod);
+            if (imports.length) throw new Error('wasm imports: ' + JSON.stringify(imports));
+            const names = WebAssembly.Module.exports(mod).map((e) => e.name);
+            for (const n of ['memory','dropet_alloc','dropet_free','pet_open','pet_close','pet_step','pet_render','pet_click','pet_gaze','pet_save_text','pet_reset','pet_set_demo','pet_take_sfx'])
+              if (!names.includes(n)) throw new Error('missing export ' + n);
+            console.log('wasm ok:', bytes.length, 'bytes, 0 imports,', names.length, 'exports');
+          "
+      - name: CLI smoke
+        run: |
+          ./target/release/dropet --version
+          ./target/release/dropet --reset --save /tmp/ci-pet.save --blood Bombay --status --awake | grep -q "generation 1  EGG"
+          ./target/release/dropet --demo --at 2.9 --blood Rh-null --scale 2 --shot /tmp/ci-rare.png
+          test -s /tmp/ci-rare.png

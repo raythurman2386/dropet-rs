@@ -1,9 +1,15 @@
 # dropet-rs
 
-**A clean, pure-Rust port of [dropet](../dropet): a 120×80 pixel-art blood-drop desktop pet.**
-The same deterministic care simulation, eleven blood types, procedural pixel renderer,
-sound-effect event bits and 48-second demo reel, rebuilt as an idiomatic Cargo workspace
-with zero Blood source in the product.
+**A clean, pure-Rust port of [dropet](https://github.com/raythurman2386/dropet): a 120×80
+pixel-art blood-drop desktop pet.** The same deterministic care simulation, eleven blood
+types, procedural pixel renderer, sound-effect event bits and 48-second demo reel, rebuilt as
+an idiomatic Cargo workspace with zero Blood source in the product.
+
+### ▶ [Play the pure-Rust WASM build in your browser →](https://raythurman2386.github.io/dropet-rs/)
+
+[Repo](https://github.com/raythurman2386/dropet-rs) · [Architecture](docs/ARCHITECTURE.md) ·
+[Porting notes & parity](docs/PORTING.md) · [Benchmarks](docs/BENCHMARKS.md) ·
+[Notices](NOTICE.md) · [MIT License](LICENSE)
 
 - **Terminal pet** (`dropet`): truecolor half-block fallback or Kitty graphics, raw-mode
   TUI, save files, `--status`/`--shot`/`--doctor`, optional terminal bell blips.
@@ -44,8 +50,10 @@ dropet-rs/
 │   │   ├── src/lib.rs             C ABI export surface + allocator exports
 │   │   └── web/                   index.html, app.js (canvas/input/Web Audio glue)
 │   └── dropet-window/             binary `dropet-window` (winit + softbuffer)
-├── docs/                          staged web build + architecture/porting notes
-├── tools/                         build-web.sh, check.sh, run-window.sh
+├── docs/                          GitHub Pages site + architecture/porting/benchmark notes
+├── tools/                         check.sh, build-web.sh, run-window.sh
+│   └── benchmarks/                reproducible Blood-vs-Rust benchmark scripts
+├── .github/workflows/ci.yml       fmt, clippy, tests and web build on GitHub Actions
 └── crates/dropet-render/tests/golden/   60 reference PNG frames for pixel parity
 ```
 
@@ -63,8 +71,8 @@ dropet-cli          dropet-web      dropet-window
 `dropet-core` and `dropet-render` contain no I/O, clocks or host types. Every host drives
 the same `Runtime`/`render_frame` pair, so behaviour and pixels are shared end to end.
 
-More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and
-[docs/PORTING.md](docs/PORTING.md).
+More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[docs/PORTING.md](docs/PORTING.md) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
 ## Quick start
 
@@ -140,9 +148,29 @@ format (including `blood=0..10`) as the Blood build.
 - Terminal BEL sound is opt-in (`--sound`), browser audio is on by default after the first
   gesture with a `Sound: on/off` button / `M` (same as the Blood version).
 
-## Verification
+## Benchmarks
 
-All checks are local; nothing here pushes or publishes anything.
+Head-to-head numbers against the Blood implementation (same machine, release builds) are in
+[**docs/BENCHMARKS.md**](docs/BENCHMARKS.md). Highlights:
+
+| Area | Blood | Rust | Result |
+|---|---:|---:|---|
+| `dropet_web.wasm` size | 178,125 B | 126,390 B | **−29%** |
+| WASM demo render throughput | 1,791 fps | 2,104 fps | **Rust 1.17×** |
+| WASM live loop throughput | 3,578 fps | 4,790 fps | **Rust 1.34×** |
+| `dropet` terminal binary | 811,960 B | 588,968 B | **−27.5%** |
+| `dropet-window` binary | 1,473,168 B | 2,393,768 B | +62.5% |
+| CLI PNG `--shot` latency | 3.26 ms | 4.18 ms | Blood 1.28× faster (PNG encode) |
+| Terminal half-block demo CPU | 1.35% | 1.45% | Blood slightly lower |
+| Terminal Kitty demo CPU / RSS | 6.12% / 6,000 KB | 5.61% / 4,548 KB | Rust lower CPU/RSS, 4.7× bytes |
+| Native window demo CPU / RSS | 3.73% / 83,556 KB | 2.73% / 8,940 KB | **Rust −27% CPU, 9.35× less RAM** |
+
+Pixel output is identical in the compared frames (60 golden frames plus WASM frame hash).
+The main Rust tradeoff is PNG compression: Rust's slower still-image encoding and larger
+Kitty frames come from the `png` crate settings chosen for low CPU. Reproduce with the
+scripts in [`tools/benchmarks/`](tools/benchmarks/).
+
+## Verification
 
 ```sh
 cargo fmt --all --check
@@ -150,6 +178,9 @@ cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace          # 49 tests
 ./tools/check.sh                # fmt + clippy + tests + release builds + CLI/window/web smoke
 ```
+
+GitHub Actions runs the same fmt/clippy/test/release-build/web-build checks on pushes to
+`main` and pull requests (`.github/workflows/ci.yml`).
 
 - **49 tests** across the workspace: 19 core (simulation, blood, runtime, demo, SFX), 13
   renderer (primitives, term encoders, palettes, scene states), 4 CLI flag/sound/key/layout
@@ -159,13 +190,15 @@ cargo test --workspace          # 49 tests
 - **Pixel parity:** 60 reference PNGs in `crates/dropet-render/tests/golden/` (51 demo
   timeline moments, 8 blood/hatch variants, 1 scale-2 frame) are compared byte-for-pixel
   against `render_frame`. All 60 match exactly.
-- **Browser:** built module is zero-import, ~126 KB; verified in headless Chrome over CDP
-  (local docs): no console errors, 3 canvas clicks hatch + save a valid blood type, Web Audio
-  oscillators created, mute/unmute + `M` key persist preference, demo hatch chime fires, live
-  save survives demo toggle.
+- **Browser:** built module is zero-import, 126,390 B; verified in headless Chrome over CDP
+  against both the local `docs/` build and the live GitHub Pages site: no console errors,
+  3 canvas clicks hatch + save a valid blood type, Web Audio oscillators created, mute/unmute
+  + `M` key persist preference, demo hatch chime fires, live save survives demo toggle.
 - **Window:** verified on both X11 (XWayland) and Wayland under this workstation's desktop;
   `DROPET_WINDOW_TEST_FRAMES=N` is a test hook that exits gracefully after N presented
   frames (`closed after N frames`), used by smoke checks.
+- **Benchmarks:** see [docs/BENCHMARKS.md](docs/BENCHMARKS.md); scripts in
+  `tools/benchmarks/` are dev-only (Python/Node) and not part of the product.
 - **Goldens** were captured from the verified Blood reference implementation before porting;
   they are generated regression fixtures, not product code.
 
