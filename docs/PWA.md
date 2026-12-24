@@ -154,8 +154,21 @@ Headless Chrome CDP verification performed on a local subpath server
   intact), the new `dropet-rs-shell-feedfacecafe` cache is active, the old shell cache is
   deleted, and a pre-existing unrelated same-origin cache (`unrelated-project-cache`) is
   preserved.
-- Live GitHub Pages verification is repeated after deployment (manifest/SW MIME headers,
-  installability errors empty, SW scope/cache, offline reload).
+Live GitHub Pages verification (commit `baa1161`, headless Chrome against
+`https://raythurman2386.github.io/dropet-rs/`):
+
+- `manifest.webmanifest` → `200 application/manifest+json; charset=utf-8`; `sw.js` →
+  `200 application/javascript; charset=utf-8`; all icons/screenshots → `200 image/png`
+  (GitHub Pages `cache-control: max-age=600`).
+- Page boots with no console/page errors and footer `126 KB wasm`; manifest link resolves;
+  CDP `Page.getAppManifest` parse errors `[]`; `Page.getInstallabilityErrors` is `[]`;
+  `beforeinstallprompt` fired and showed **Install app**.
+- SW activated at scope `https://raythurman2386.github.io/dropet-rs/`, controlled the page
+  without a first-load reload, and cached all 9 shell URLs in
+  `dropet-rs-shell-caa16900cba4`.
+- Three clicks hatched and saved (`stage=1`); with network emulated offline, reload rendered
+  the pet canvas (9,600 sampled non-ink pixels) with no error box, save intact and SW still in
+  control.
 
 Not verified on physical iOS/Android devices in this environment; browser-specific behavior
 above is based on current WebKit/MDN/Chrome documentation and headless Chromium checks.

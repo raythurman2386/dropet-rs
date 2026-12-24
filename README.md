@@ -236,8 +236,8 @@ GitHub Actions runs the same fmt/clippy/test/release-build/web-build checks on p
   Install app, the SW scope is `/dropet-rs/` with the 9-URL versioned cache, offline reload
   renders the saved pet from cache with no errors, and an update triggers one automatic
   reload while replacing only `dropet-rs-shell-*` caches (unrelated cache preserved).
-  Live Pages installability/SW/offline checks are repeated after deploy; see
-  [docs/PWA.md](docs/PWA.md).
+  The same installability/SW/offline checks passed against the live GitHub Pages site in
+  headless Chrome; see [docs/PWA.md](docs/PWA.md).
 - **Window:** verified on both X11 (XWayland) and Wayland under this workstation's desktop;
   `DROPET_WINDOW_TEST_FRAMES=N` is a test hook that exits gracefully after N presented
   frames (`closed after N frames`), used by smoke checks.
